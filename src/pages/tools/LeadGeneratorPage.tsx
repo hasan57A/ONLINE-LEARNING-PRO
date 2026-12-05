@@ -28,6 +28,8 @@ import { PackageCreditGuard } from '../../components/ui/PackageCreditGuard';
 
 export const LeadGeneratorPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
+  // stock numbers (Uploaded / Available) are for admins only
+  const isAdminUser = user?.role === 'admin';
   const { navigate } = useRouter();
   const { showToast } = useToast();
   useDbSync();
@@ -69,7 +71,10 @@ export const LeadGeneratorPage: React.FC = () => {
     }
 
     if (poolAvailable === 0) {
-      showToast('Admin Database Pool is empty! Leads must be uploaded from the Admin Panel first.', 'error');
+      showToast(
+        isAdminUser ? 'Admin Database Pool is empty! Leads must be uploaded from the Admin Panel first.' : 'This selection is currently out of stock. Please try again later.',
+        'error'
+      );
       return;
     }
 
@@ -92,7 +97,7 @@ export const LeadGeneratorPage: React.FC = () => {
       });
 
       if (error || results.length === 0) {
-        showToast(error || 'No available Leads found in Admin Database Pool.', 'error');
+        showToast(isAdminUser ? error || 'No available Leads found in Admin Database Pool.' : 'This selection is currently out of stock. Please try again later.', 'error');
         setIsGenerating(false);
         return;
       }
@@ -229,18 +234,22 @@ export const LeadGeneratorPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 p-2 rounded-2xl border border-slate-800 bg-slate-950/75">
-          <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
-            <div className="text-[9px] text-slate-400 font-bold uppercase">Uploaded</div>
-            <div className="text-xs font-bold text-slate-100 font-mono">{poolTotal}</div>
-          </div>
+          {isAdminUser && (
+            <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
+              <div className="text-[9px] text-slate-400 font-bold uppercase">Uploaded</div>
+              <div className="text-xs font-bold text-slate-100 font-mono">{poolTotal}</div>
+            </div>
+          )}
           <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
             <div className="text-[9px] text-slate-400 font-bold uppercase">Cut</div>
             <div className="text-xs font-bold text-rose-400 font-mono">{poolConsumed}</div>
           </div>
-          <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-emerald-500/25">
-            <div className="text-[9px] text-slate-400 font-bold uppercase">Available</div>
-            <div className="text-xs font-bold text-emerald-400 font-mono">{poolAvailable}</div>
-          </div>
+          {isAdminUser && (
+            <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-emerald-500/25">
+              <div className="text-[9px] text-slate-400 font-bold uppercase">Available</div>
+              <div className="text-xs font-bold text-emerald-400 font-mono">{poolAvailable}</div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -373,7 +382,9 @@ export const LeadGeneratorPage: React.FC = () => {
                   ? `Need ${effectiveCreditsNeeded} Cr`
                   : 'Unlock Package to Generate'
                 : poolAvailable === 0
-                ? 'Admin Must Upload Leads'
+                ? isAdminUser
+                  ? 'Admin Must Upload Leads'
+                  : 'Out of Stock'
                 : `Generate ${effectiveItemsCount} Leads`}
             </span>
           </button>

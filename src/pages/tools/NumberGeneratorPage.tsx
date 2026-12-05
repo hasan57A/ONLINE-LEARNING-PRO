@@ -30,6 +30,8 @@ import { PackageCreditGuard } from '../../components/ui/PackageCreditGuard';
 
 export const NumberGeneratorPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
+  // stock numbers (Uploaded / Available) are for admins only
+  const isAdminUser = user?.role === 'admin';
   const { navigate } = useRouter();
   const { showToast } = useToast();
   useDbSync();
@@ -73,7 +75,10 @@ export const NumberGeneratorPage: React.FC = () => {
     }
 
     if (poolAvailable === 0) {
-      showToast('Admin Database Pool is empty! Numbers must be uploaded from the Admin Panel first.', 'error');
+      showToast(
+        isAdminUser ? 'Admin Database Pool is empty! Numbers must be uploaded from the Admin Panel first.' : 'This selection is currently out of stock. Please try again later.',
+        'error'
+      );
       return;
     }
 
@@ -91,7 +96,7 @@ export const NumberGeneratorPage: React.FC = () => {
     try {
       const { results, fromPoolCount, error } = db.consumeNumbers(user.id, country, qty);
       if (error || results.length === 0) {
-        showToast(error || 'No available Phone Numbers found in Admin Database Pool.', 'error');
+        showToast(isAdminUser ? error || 'No available Phone Numbers found in Admin Database Pool.' : 'This selection is currently out of stock. Please try again later.', 'error');
         setIsGenerating(false);
         return;
       }
@@ -194,7 +199,7 @@ export const NumberGeneratorPage: React.FC = () => {
                 Admin Pool Synchronized
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/30 font-mono">
-                {poolAvailable} Available · {poolConsumed} Cut
+                {isAdminUser ? `${poolAvailable} Available · ${poolConsumed} Cut` : `${poolConsumed} Cut`}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-100 tracking-tight flex items-center gap-2">
@@ -387,7 +392,9 @@ export const NumberGeneratorPage: React.FC = () => {
                   ? `Need ${effectiveCreditsNeeded} Cr`
                   : 'Unlock Package to Generate'
                 : poolAvailable === 0
-                ? 'Admin Pool Empty'
+                ? isAdminUser
+                  ? 'Admin Pool Empty'
+                  : 'Out of Stock'
                 : `Generate Numbers (${effectiveItemsCount})`}
             </span>
           </button>
@@ -525,10 +532,12 @@ export const NumberGeneratorPage: React.FC = () => {
           <Scissors className="w-3.5 h-3.5 text-rose-400" />
           <span>Consumed phone numbers are automatically cut from the shared database pool.</span>
         </span>
-        <span className="flex items-center gap-1.5 font-mono text-slate-500">
-          <Database className="w-3.5 h-3.5 text-cyan-400" />
-          <span>{poolTotal} total uploaded</span>
-        </span>
+        {isAdminUser && (
+          <span className="flex items-center gap-1.5 font-mono text-slate-500">
+            <Database className="w-3.5 h-3.5 text-cyan-400" />
+            <span>{poolTotal} total uploaded</span>
+          </span>
+        )}
       </div>
     </div>
   );

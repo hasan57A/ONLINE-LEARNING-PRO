@@ -30,6 +30,8 @@ import { PackageCreditGuard } from '../../components/ui/PackageCreditGuard';
 
 export const MailGeneratorPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
+  // stock numbers (Uploaded / Available) are for admins only
+  const isAdminUser = user?.role === 'admin';
   const { navigate } = useRouter();
   const { showToast } = useToast();
   useDbSync();
@@ -87,13 +89,18 @@ export const MailGeneratorPage: React.FC = () => {
     }
 
     if (poolAvailable === 0) {
-      showToast('Admin Database Pool is empty! Emails must be uploaded from the Admin Panel first.', 'error');
+      showToast(
+        isAdminUser ? 'Admin Database Pool is empty! Emails must be uploaded from the Admin Panel first.' : 'This selection is currently out of stock. Please try again later.',
+        'error'
+      );
       return;
     }
 
     if (filteredPoolAvailable === 0) {
       showToast(
-        `No @${resolvedDomain} emails available in Admin Pool. Upload @${resolvedDomain} emails in Admin Panel or select All Domains.`,
+        isAdminUser
+          ? `No @${resolvedDomain} emails available in Admin Pool. Upload @${resolvedDomain} emails in Admin Panel or select All Domains.`
+          : `No @${resolvedDomain} emails are in stock right now. Please select another domain or try again later.`,
         'error'
       );
       return;
@@ -113,7 +120,7 @@ export const MailGeneratorPage: React.FC = () => {
     try {
       const { results, fromPoolCount, error } = db.consumeMails(user.id, country, qty, resolvedDomain);
       if (error || results.length === 0) {
-        showToast(error || 'No available Emails found in Admin Database Pool.', 'error');
+        showToast(isAdminUser ? error || 'No available Emails found in Admin Database Pool.' : 'This selection is currently out of stock. Please try again later.', 'error');
         setIsGenerating(false);
         return;
       }
@@ -229,18 +236,22 @@ export const MailGeneratorPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 p-2 rounded-2xl border border-slate-800 bg-slate-950/75">
-          <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
-            <div className="text-[9px] text-slate-400 font-bold uppercase">Uploaded</div>
-            <div className="text-xs font-bold text-slate-100 font-mono">{poolTotal}</div>
-          </div>
+          {isAdminUser && (
+            <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
+              <div className="text-[9px] text-slate-400 font-bold uppercase">Uploaded</div>
+              <div className="text-xs font-bold text-slate-100 font-mono">{poolTotal}</div>
+            </div>
+          )}
           <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800">
             <div className="text-[9px] text-slate-400 font-bold uppercase">Cut</div>
             <div className="text-xs font-bold text-rose-400 font-mono">{poolConsumed}</div>
           </div>
-          <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-emerald-500/25">
-            <div className="text-[9px] text-slate-400 font-bold uppercase">Available</div>
-            <div className="text-xs font-bold text-emerald-400 font-mono">{poolAvailable}</div>
-          </div>
+          {isAdminUser && (
+            <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-emerald-500/25">
+              <div className="text-[9px] text-slate-400 font-bold uppercase">Available</div>
+              <div className="text-xs font-bold text-emerald-400 font-mono">{poolAvailable}</div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -298,15 +309,17 @@ export const MailGeneratorPage: React.FC = () => {
                       <div className="text-[11px] font-mono truncate">{dom.label}</div>
                       <div className="text-[9px] text-slate-400 truncate">{dom.sub}</div>
                     </div>
-                    <span
-                      className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
-                        dom.count > 0
-                          ? 'bg-emerald-500/15 text-emerald-400 font-bold'
-                          : 'bg-slate-800/70 text-slate-500'
-                      }`}
-                    >
-                      {dom.count}
-                    </span>
+                    {isAdminUser && (
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md shrink-0 ${
+                          dom.count > 0
+                            ? 'bg-emerald-500/15 text-emerald-400 font-bold'
+                            : 'bg-slate-800/70 text-slate-500'
+                        }`}
+                      >
+                        {dom.count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -415,7 +428,9 @@ export const MailGeneratorPage: React.FC = () => {
                   ? `Need ${effectiveCreditsNeeded} Cr`
                   : 'Unlock Package to Generate'
                 : poolAvailable === 0
-                ? 'Admin Must Upload Emails'
+                ? isAdminUser
+                  ? 'Admin Must Upload Emails'
+                  : 'Out of Stock'
                 : filteredPoolAvailable === 0
                 ? `No @${resolvedDomain} in Pool`
                 : `Generate ${effectiveItemsCount} ${selectedDomain === 'all' ? 'Emails' : `@${resolvedDomain}`}`}
@@ -550,9 +565,11 @@ export const MailGeneratorPage: React.FC = () => {
           <Scissors className="w-3.5 h-3.5 text-rose-400" />
           <span>Distributed emails are permanently removed from the active Admin Pool.</span>
         </span>
-        <span className="flex items-center gap-1 font-mono text-slate-500">
-          <Database className="w-3.5 h-3.5 text-violet-400" /> {poolTotal} total
-        </span>
+        {isAdminUser && (
+          <span className="flex items-center gap-1 font-mono text-slate-500">
+            <Database className="w-3.5 h-3.5 text-violet-400" /> {poolTotal} total
+          </span>
+        )}
       </div>
     </div>
   );
