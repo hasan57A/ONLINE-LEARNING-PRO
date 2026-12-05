@@ -59,6 +59,8 @@ const DEFAULT_IN_APP_5_VERSIONS: Record<string, string[]> = {
 
 export const UserAgentGeneratorPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
+  // Stock numbers (uploaded / available / used) are for admins only
+  const isAdminUser = user?.role === 'admin';
   const { navigate } = useRouter();
   const { showToast } = useToast();
   useDbSync();
@@ -264,7 +266,9 @@ export const UserAgentGeneratorPage: React.FC = () => {
 
     if (selectedComboAvailable === 0) {
       showToast(
-        `Cannot generate: 0 unused ${comboLabelShort} User Agents available! Admin must upload ${comboLabelShort} User Agents in the Admin Panel first.`,
+        isAdminUser
+          ? `Cannot generate: 0 unused ${comboLabelShort} User Agents available! Admin must upload ${comboLabelShort} User Agents in the Admin Panel first.`
+          : 'This selection is currently out of stock. Please choose another option or try again later.',
         'error'
       );
       return;
@@ -294,7 +298,12 @@ export const UserAgentGeneratorPage: React.FC = () => {
       });
 
       if (error || results.length === 0) {
-        showToast(error || 'No available User Agents found in database pool. Please upload in Admin Panel first.', 'error');
+        showToast(
+          isAdminUser
+            ? error || 'No available User Agents found in database pool. Please upload in Admin Panel first.'
+            : 'This selection is currently out of stock. Please choose another option or try again later.',
+          'error'
+        );
         setIsGenerating(false);
         return;
       }
@@ -473,20 +482,24 @@ export const UserAgentGeneratorPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Live Pool HUD */}
+          {/* Live Pool HUD: Total Uploaded + Available are admin only, Used / Cut is visible to everyone */}
           <div className="flex flex-wrap items-center gap-2.5 p-2 rounded-2xl border border-slate-800/90 bg-slate-950/75">
-            <div className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800">
-              <div className="text-[9px] text-slate-400 font-bold uppercase">Total Uploaded</div>
-              <div className="text-xs font-bold text-slate-100 font-mono tabular-nums">{adminPool.length}</div>
-            </div>
+            {isAdminUser && (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800">
+                <div className="text-[9px] text-slate-400 font-bold uppercase">Total Uploaded</div>
+                <div className="text-xs font-bold text-slate-100 font-mono tabular-nums">{adminPool.length}</div>
+              </div>
+            )}
             <div className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-slate-800">
               <div className="text-[9px] text-slate-400 font-bold uppercase">Used / Cut</div>
               <div className="text-xs font-bold text-rose-400 font-mono tabular-nums">{poolConsumed}</div>
             </div>
-            <div className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/25">
-              <div className="text-[9px] text-slate-400 font-bold uppercase">Available</div>
-              <div className="text-xs font-bold text-emerald-400 font-mono tabular-nums">{poolAvailable}</div>
-            </div>
+            {isAdminUser && (
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/25">
+                <div className="text-[9px] text-slate-400 font-bold uppercase">Available</div>
+                <div className="text-xs font-bold text-emerald-400 font-mono tabular-nums">{poolAvailable}</div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -504,15 +517,21 @@ export const UserAgentGeneratorPage: React.FC = () => {
             <Database className="w-5 h-5 text-amber-400 shrink-0" />
             <div>
               <h4 className="font-bold text-slate-100">
-                {poolAvailable === 0
+                {!isAdminUser
+                  ? 'This selection is currently out of stock'
+                  : poolAvailable === 0
                   ? 'Admin Database Pool is Empty (0 Available)'
                   : selectedDeviceAvailable === 0
                   ? `0 Unused "${device}" User Agents Available`
                   : `0 Unused "${device} · ${browser}${inAppBrowser !== 'None' ? ` · ${inAppBrowser}` : ''}" User Agents Available`}
               </h4>
               <p className="text-amber-300 text-[11px] mt-0.5">
-                Strict device &amp; browser isolation active.{' '}
-                {selectedDeviceAvailable > 0 && availableCombosForDevice.length > 0 ? (
+                {!isAdminUser ? (
+                  'Please choose a different device, browser or country, or try again later.'
+                ) : (
+                  <>Strict device &amp; browser isolation active.{' '}</>
+                )}
+                {!isAdminUser ? null : selectedDeviceAvailable > 0 && availableCombosForDevice.length > 0 ? (
                   <>
                     Available for {device}:{' '}
                     <strong className="font-mono">
@@ -530,7 +549,7 @@ export const UserAgentGeneratorPage: React.FC = () => {
             </div>
           </div>
           <span className="font-mono text-[10px] font-bold text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-lg border border-amber-500/30 whitespace-nowrap self-start sm:self-auto">
-            Upload Required
+            {isAdminUser ? 'Upload Required' : 'Out of Stock'}
           </span>
         </div>
       ) : (
@@ -542,7 +561,13 @@ export const UserAgentGeneratorPage: React.FC = () => {
                 {device} · {browser}
                 {inAppBrowser !== 'None' ? ` · ${inAppBrowser}` : ''}
               </strong>{' '}
-              pool ready — <strong className="font-mono text-emerald-300">{selectedComboAvailable}</strong> unused UAs available.
+              {isAdminUser ? (
+                <>
+                  pool ready — <strong className="font-mono text-emerald-300">{selectedComboAvailable}</strong> unused UAs available.
+                </>
+              ) : (
+                'is ready to generate.'
+              )}
             </span>
           </div>
           <span className="font-mono text-[10px] font-bold text-emerald-300 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30">
@@ -560,7 +585,9 @@ export const UserAgentGeneratorPage: React.FC = () => {
               <Cpu className="w-3.5 h-3.5 text-violet-400" />
               <span>1. Device Type</span>
             </h2>
-            <span className="text-[10px] font-mono text-violet-300 font-bold">{selectedDeviceAvailable} avail</span>
+            {isAdminUser && (
+              <span className="text-[10px] font-mono text-violet-300 font-bold">{selectedDeviceAvailable} avail</span>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -587,13 +614,15 @@ export const UserAgentGeneratorPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
-                        dStat.available > 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-500'
-                      }`}
-                    >
-                      {dStat.available}
-                    </span>
+                    {isAdminUser && (
+                      <span
+                        className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-full ${
+                          dStat.available > 0 ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-800 text-slate-500'
+                        }`}
+                      >
+                        {dStat.available}
+                      </span>
+                    )}
                     {isSelected && <Check className="w-3.5 h-3.5 text-violet-300" />}
                   </div>
                 </button>
@@ -644,13 +673,15 @@ export const UserAgentGeneratorPage: React.FC = () => {
                       : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-100'
                   }`}
                 >
-                  <span
-                    className={`absolute top-1 right-1 px-1.5 py-px leading-none rounded-full text-[9px] font-mono font-bold ${
-                      bAvail > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800/90 text-slate-500'
-                    }`}
-                  >
-                    {bAvail}
-                  </span>
+                  {isAdminUser && (
+                    <span
+                      className={`absolute top-1 right-1 px-1.5 py-px leading-none rounded-full text-[9px] font-mono font-bold ${
+                        bAvail > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800/90 text-slate-500'
+                      }`}
+                    >
+                      {bAvail}
+                    </span>
+                  )}
                   {BrowserIconComponent ? (
                     <BrowserIconComponent className="w-4 h-4" />
                   ) : (
@@ -739,13 +770,15 @@ export const UserAgentGeneratorPage: React.FC = () => {
                       : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:text-slate-100'
                   }`}
                 >
-                  <span
-                    className={`absolute top-1 right-1 px-1.5 py-px leading-none rounded-full text-[9px] font-mono font-bold ${
-                      iabAvail > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800/90 text-slate-500'
-                    }`}
-                  >
-                    {iabAvail}
-                  </span>
+                  {isAdminUser && (
+                    <span
+                      className={`absolute top-1 right-1 px-1.5 py-px leading-none rounded-full text-[9px] font-mono font-bold ${
+                        iabAvail > 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800/90 text-slate-500'
+                      }`}
+                    >
+                      {iabAvail}
+                    </span>
+                  )}
                   {InAppIconComponent ? (
                     <InAppIconComponent className="w-4 h-4" />
                   ) : (
