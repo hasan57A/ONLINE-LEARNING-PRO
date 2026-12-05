@@ -95,7 +95,7 @@ export const UserAgentGeneratorPage: React.FC = () => {
   const [countrySearch, setCountrySearch] = useState<string>('');
   const [quantity, setQuantity] = useState<number>(() => Math.min(1000, Math.max(1, prefs.defaultQuantity || 10)));
 
-  const [isBrowserVersionOn, setIsBrowserVersionOn] = useState<boolean>(true);
+  const [isBrowserVersionOn, setIsBrowserVersionOn] = useState<boolean>(false);
   const [browserVersions, setBrowserVersions] = useState<string[]>([
     '124.0.6367.60',
     '123.0.6312.86',
@@ -197,7 +197,7 @@ export const UserAgentGeneratorPage: React.FC = () => {
     setDevice(newDevice);
     if ((newDevice === 'Windows' || newDevice === 'Android') && browser === 'Safari') {
       setBrowser('Chrome');
-      loadDefaultBrowserVersions('Chrome');
+      if (isBrowserVersionOn) loadDefaultBrowserVersions('Chrome');
     }
   };
 
@@ -640,7 +640,11 @@ export const UserAgentGeneratorPage: React.FC = () => {
             </h2>
             <button
               type="button"
-              onClick={() => setIsBrowserVersionOn(!isBrowserVersionOn)}
+              onClick={() => {
+                const next = !isBrowserVersionOn;
+                setIsBrowserVersionOn(next);
+                if (next && browser !== 'None') loadDefaultBrowserVersions(browser);
+              }}
               className={`px-2.5 py-1 rounded-full text-[10px] font-bold font-mono cursor-pointer border ${
                 isBrowserVersionOn
                   ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/50'
@@ -663,7 +667,7 @@ export const UserAgentGeneratorPage: React.FC = () => {
                   onClick={() => {
                     playUiSound('click');
                     setBrowser(b);
-                    if (b !== 'None') {
+                    if (b !== 'None' && isBrowserVersionOn) {
                       loadDefaultBrowserVersions(b);
                     }
                   }}
