@@ -1,4 +1,3 @@
-import { PoolLoading } from '../../components/ui/PoolLoading';
 import React, { useState, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
@@ -36,7 +35,7 @@ import { RealisticToolIcon } from '../../components/ui/RealisticIcon';
 import { BrowserIcons, InAppIcons, DeviceIcons } from '../../components/ui/BrandIcons';
 import { motion, AnimatePresence } from 'motion/react';
 import { ALL_COUNTRIES_WITH_GLOBAL, findCountryGeo } from '../../data/countries';
-import { useDbSync, usePoolsReady } from '../../hooks/useDbSync';
+import { useDbSync } from '../../hooks/useDbSync';
 import { PackageCreditGuard } from '../../components/ui/PackageCreditGuard';
 
 const DEFAULT_BROWSER_5_VERSIONS: Record<string, string[]> = {
@@ -58,7 +57,7 @@ const DEFAULT_IN_APP_5_VERSIONS: Record<string, string[]> = {
   WeChat: ['8.0.48', '8.0.47', '8.0.45', '8.0.43', '8.0.40'],
 };
 
-const UserAgentGeneratorPageInner: React.FC = () => {
+export const UserAgentGeneratorPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
   // Stock numbers (uploaded / available / used) are for admins only
   const isAdminUser = user?.role === 'admin';
@@ -1179,9 +1178,4 @@ const UserAgentGeneratorPageInner: React.FC = () => {
       )}
     </div>
   );
-};
-
-export const UserAgentGeneratorPage: React.FC = () => {
-  const poolsReady = usePoolsReady(false);
-  return poolsReady ? <UserAgentGeneratorPageInner /> : <PoolLoading />;
 };

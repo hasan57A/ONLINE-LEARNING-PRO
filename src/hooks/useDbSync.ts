@@ -19,15 +19,3 @@ export function useDbSync(): number {
 
   return tick;
 }
-
-/**
- * The big generator pools are downloaded only when a page needs them.
- * Returns true once they are ready (pass refresh=true on admin pages to re-read the latest numbers).
- */
-export function usePoolsReady(refresh = false): boolean {
-  useDbSync();
-  useEffect(() => {
-    void db.ensurePools(refresh);
-  }, [refresh]);
-  return db.arePoolsLoaded();
-}

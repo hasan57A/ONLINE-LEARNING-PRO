@@ -1,4 +1,3 @@
-import { PoolLoading } from '../../components/ui/PoolLoading';
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
@@ -24,10 +23,10 @@ import {
 import { RealisticToolIcon } from '../../components/ui/RealisticIcon';
 import { motion, AnimatePresence } from 'motion/react';
 import { ALL_COUNTRIES_WITH_GLOBAL, findCountryGeo } from '../../data/countries';
-import { useDbSync, usePoolsReady } from '../../hooks/useDbSync';
+import { useDbSync } from '../../hooks/useDbSync';
 import { PackageCreditGuard } from '../../components/ui/PackageCreditGuard';
 
-const LeadGeneratorPageInner: React.FC = () => {
+export const LeadGeneratorPage: React.FC = () => {
   const { user, refreshUser } = useAuth();
   // stock numbers (Uploaded / Available) are for admins only
   const isAdminUser = user?.role === 'admin';
@@ -500,9 +499,4 @@ const LeadGeneratorPageInner: React.FC = () => {
       </div>
     </div>
   );
-};
-
-export const LeadGeneratorPage: React.FC = () => {
-  const poolsReady = usePoolsReady(false);
-  return poolsReady ? <LeadGeneratorPageInner /> : <PoolLoading />;
 };

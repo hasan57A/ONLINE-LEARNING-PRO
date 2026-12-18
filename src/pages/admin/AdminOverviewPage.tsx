@@ -1,8 +1,7 @@
-import { PoolLoading } from '../../components/ui/PoolLoading';
 import React from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useToast } from '../../components/ui/Toast';
-import { useDbSync, usePoolsReady } from '../../hooks/useDbSync';
+import { useDbSync } from '../../hooks/useDbSync';
 import { db } from '../../services/db';
 import { playUiSound } from '../../services/sound';
 import {
@@ -19,7 +18,7 @@ import {
   Headphones,
 } from 'lucide-react';
 
-const AdminOverviewPageInner: React.FC = () => {
+export const AdminOverviewPage: React.FC = () => {
   useDbSync();
   const { navigate } = useRouter();
   const { showToast } = useToast();
@@ -299,9 +298,4 @@ const AdminOverviewPageInner: React.FC = () => {
       </div>
     </div>
   );
-};
-
-export const AdminOverviewPage: React.FC = () => {
-  const poolsReady = usePoolsReady(true);
-  return poolsReady ? <AdminOverviewPageInner /> : <PoolLoading />;
 };

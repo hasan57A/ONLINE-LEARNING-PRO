@@ -342,7 +342,6 @@ interface TableCfg {
   order: { col: string; asc: boolean };
   public?: boolean; // readable without logging in
   pool?: boolean; // generator pools that users "claim" items from
-  lazy?: boolean; // big tables: loaded only when a page really needs them
   noInsert?: boolean;
   noDelete?: boolean;
   alias?: Record<string, string>; // column -> object key (when not simple snake->camel)
@@ -401,22 +400,22 @@ const TABLES: Record<string, TableCfg> = {
     order: { col: 'created_at', asc: false },
   },
   [STORAGE_KEYS.UA_POOL]: {
-    table: 'user_agents', kind: 'list', pool: true, lazy: true,
+    table: 'user_agents', kind: 'list', pool: true,
     cols: ['id', 'device', 'browser', 'in_app_browser', 'country', 'user_agent_string', 'used', 'used_by', 'used_at', 'created_at'],
     order: { col: 'created_at', asc: true },
   },
   [STORAGE_KEYS.LEADS_POOL]: {
-    table: 'leads', kind: 'list', pool: true, lazy: true,
+    table: 'leads', kind: 'list', pool: true,
     cols: ['id', 'full_name', 'gender', 'gmail', 'phone_number', 'country', 'used', 'used_by', 'used_at', 'created_at'],
     order: { col: 'created_at', asc: true },
   },
   [STORAGE_KEYS.NUMBERS_POOL]: {
-    table: 'numbers', kind: 'list', pool: true, lazy: true,
+    table: 'numbers', kind: 'list', pool: true,
     cols: ['id', 'country', 'phone_number', 'used', 'used_by', 'used_at', 'created_at'],
     order: { col: 'created_at', asc: true },
   },
   [STORAGE_KEYS.MAILS_POOL]: {
-    table: 'mails', kind: 'list', pool: true, lazy: true,
+    table: 'mails', kind: 'list', pool: true,
     cols: ['id', 'country', 'email', 'used', 'used_by', 'used_at', 'created_at'],
     order: { col: 'created_at', asc: true },
   },
@@ -454,13 +453,11 @@ class DatabaseService {
   private pending = 0;
   private hydrating: Promise<void> | null = null;
   public ready: Promise<void>;
-  private poolsLoaded = false;
-  private poolsPromise: Promise<void> | null = null;
 
   constructor() {
     this.ready = Promise.race([
       this.hydrate().catch(e => console.error('Initial data load failed:', e)),
-      new Promise<void>(res => setTimeout(res, 8000)),
+      new Promise<void>(res => setTimeout(res, 15000)),
     ]);
 
     try {
@@ -550,21 +547,27 @@ class DatabaseService {
     const session = sessionData.session;
     const before: Record<string, string | undefined> = { ...this.store };
 
-    const entries = Object.entries(TABLES).filter(([, cfg]) => !cfg.lazy);
-    const loaded = await Promise.all(
-      entries.map(async ([key, cfg]) => {
-        if (!session && !cfg.public) return { key, cfg, skip: true as const, result: null as any };
-        return { key, cfg, skip: false as const, result: await this.fetchTable(cfg) };
-      })
-    );
-    for (const { key, cfg, skip, result } of loaded) {
-      if (skip) {
+    for (const [key, cfg] of Object.entries(TABLES)) {
+      if (!session && !cfg.public) {
         if (cfg.kind === 'list') this.store[key] = '[]';
         else delete this.store[key];
         this.synced[key] = new Map();
         continue;
       }
-      this.applyLoaded(key, cfg, result);
+      const result = await this.fetchTable(cfg);
+      if (result === null) continue; // keep what we had on error
+      if (cfg.kind === 'list') {
+        const rows = result as any[];
+        const map = new Map<string, string>();
+        rows.forEach(r => map.set(String(r.id), JSON.stringify(r)));
+        this.synced[key] = map;
+        this.store[key] = JSON.stringify(rows);
+      } else {
+        if (result === undefined) continue;
+        const json = JSON.stringify(result);
+        this.syncedSingle[key] = json;
+        this.store[key] = json;
+      }
     }
 
     // Work out who is logged in from their profile row
@@ -602,59 +605,6 @@ class DatabaseService {
     if (changed) this.notify();
   }
 
-  private applyLoaded(key: string, cfg: TableCfg, result: any) {
-    if (result === null) return; // keep what we had on error
-    if (cfg.kind === 'list') {
-      const rows = result as any[];
-      const map = new Map<string, string>();
-      rows.forEach(r => map.set(String(r.id), JSON.stringify(r)));
-      this.synced[key] = map;
-      this.store[key] = JSON.stringify(rows);
-    } else {
-      if (result === undefined) return;
-      const json = JSON.stringify(result);
-      this.syncedSingle[key] = json;
-      this.store[key] = json;
-    }
-  }
-
-  /** True once the big generator pools (User Agents, Leads, Numbers, Mails) have been downloaded. */
-  public arePoolsLoaded(): boolean {
-    return this.poolsLoaded;
-  }
-
-  /** Downloads the big pools the first time a page needs them (all 4 in parallel). */
-  public ensurePools(forceRefresh = false): Promise<void> {
-    if (this.poolsLoaded) return forceRefresh ? this.refreshPools() : Promise.resolve();
-    if (!this.poolsPromise) this.poolsPromise = this.loadPools();
-    return this.poolsPromise;
-  }
-
-  private async loadPools(): Promise<void> {
-    try {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) return;
-      const entries = Object.entries(TABLES).filter(([, cfg]) => cfg.lazy);
-      const loaded = await Promise.all(entries.map(async ([key, cfg]) => ({ key, cfg, result: await this.fetchTable(cfg) })));
-      let ok = true;
-      for (const { key, cfg, result } of loaded) {
-        if (result === null) ok = false;
-        this.applyLoaded(key, cfg, result);
-      }
-      this.poolsLoaded = this.poolsLoaded || ok;
-      this.notify();
-    } finally {
-      this.poolsPromise = null;
-    }
-  }
-
-  /** Re-download the pools (used after items were claimed so everybody sees the truth). */
-  private refreshPools(): Promise<void> {
-    if (!this.poolsLoaded) return Promise.resolve();
-    if (!this.poolsPromise) this.poolsPromise = this.loadPools();
-    return this.poolsPromise;
-  }
-
   private applyNotes(storeKey: string, kind: 'user' | 'ticket', notes: Record<string, string>) {
     const raw = this.store[storeKey];
     if (!raw) return;
@@ -679,27 +629,20 @@ class DatabaseService {
         if (error) throw error;
         return data ? data.data : undefined;
       }
+      const rows: any[] = [];
       const PAGE = 1000;
-      const page = async (from: number) => {
-        const { data, error, count } = await supabase
+      for (let from = 0; ; from += PAGE) {
+        const q = supabase
           .from(cfg.table)
-          .select(cfg.cols.join(','), from === 0 ? { count: 'exact' } : undefined)
+          .select(cfg.cols.join(','))
           .order(cfg.order.col, { ascending: cfg.order.asc })
           .order('id', { ascending: true })
           .range(from, from + PAGE - 1);
+        const { data, error } = await q;
         if (error) throw error;
-        return { rows: ((data as any[]) || []) as any[], count: count ?? null };
-      };
-      const first = await page(0);
-      let rows: any[] = first.rows;
-      if (first.rows.length === PAGE) {
-        const total = first.count ?? PAGE * 50;
-        const offsets: number[] = [];
-        for (let from = PAGE; from < total; from += PAGE) offsets.push(from);
-        for (let i = 0; i < offsets.length; i += 6) {
-          const batch = await Promise.all(offsets.slice(i, i + 6).map(page));
-          batch.forEach(b => rows.push(...b.rows));
-        }
+        const got = (data as any[]) || [];
+        rows.push(...got);
+        if (got.length < PAGE) break;
       }
       let mapped = rows.map(r => this.rowIn(r, cfg));
       if (cfg.sort) mapped = mapped.sort(cfg.sort);
@@ -889,7 +832,7 @@ class DatabaseService {
       }
 
       // Pools can be claimed by two people at once: reload so we show the truth.
-      if (cfg.pool && this.pending === 1) await this.refreshPools();
+      if (cfg.pool && this.pending === 1) await this.hydrate();
     });
   }
 
@@ -1066,8 +1009,6 @@ class DatabaseService {
       // forget private data immediately, then end the Supabase session
       for (const [key, cfg] of Object.entries(TABLES)) {
         if (!cfg.public) {
-          this.poolsLoaded = false;
-          this.poolsPromise = null;
           if (cfg.kind === 'list') this.store[key] = '[]';
           else delete this.store[key];
           this.synced[key] = new Map();
