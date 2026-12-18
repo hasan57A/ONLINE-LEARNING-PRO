@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import { PoolLoading } from '../../components/ui/PoolLoading';
+import React, { useMemo, useState } from 'react';
 import { useToast } from '../../components/ui/Toast';
 import { db } from '../../services/db';
 import { playUiSound } from '../../services/sound';
@@ -17,18 +18,63 @@ import {
   Download,
 } from 'lucide-react';
 import { ALL_COUNTRIES_WITH_GLOBAL } from '../../data/countries';
-import { useDbSync } from '../../hooks/useDbSync';
+import { useDbSync, usePoolsReady } from '../../hooks/useDbSync';
 
-export const AdminDatabasePage: React.FC = () => {
+const PAGE_SIZE = 50;
+
+// Shows only 50 rows at a time so thousands of records never freeze the page
+const Pager: React.FC<{ total: number; page: number; onPage: (p: number) => void }> = ({ total, page, onPage }) => {
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const current = Math.min(page, pages - 1);
+  const from = total === 0 ? 0 : current * PAGE_SIZE + 1;
+  const to = Math.min(total, (current + 1) * PAGE_SIZE);
+  return (
+    <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-slate-800 bg-slate-950/95 text-[11px] text-slate-400">
+      <span>
+        Showing <strong className="text-slate-200">{from}–{to}</strong> of{' '}
+        <strong className="text-slate-200">{total.toLocaleString()}</strong>
+      </span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={current === 0}
+          onClick={() => onPage(current - 1)}
+          className="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-200 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+        >
+          Prev
+        </button>
+        <span className="font-mono">
+          {current + 1} / {pages}
+        </span>
+        <button
+          type="button"
+          disabled={current >= pages - 1}
+          onClick={() => onPage(current + 1)}
+          className="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-200 disabled:opacity-30 cursor-pointer disabled:cursor-default"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+};
+
+const AdminDatabasePageInner: React.FC = () => {
   const { showToast } = useToast();
-  useDbSync();
+  const dbTick = useDbSync();
   const [activeTab, setActiveTab] = useState<'ua' | 'leads' | 'numbers' | 'mails'>('ua');
 
-  const uas = db.getUserAgents();
-  const deviceStats = db.getUserAgentStatsByDevice();
-  const leads = db.getLeads();
-  const numbers = db.getNumbers();
-  const mails = db.getMails();
+  // Reading a big pool means parsing thousands of rows, so do it only when data changed
+  const uas = useMemo(() => db.getUserAgents(), [dbTick]);
+  const deviceStats = useMemo(() => db.getUserAgentStatsByDevice(), [dbTick]);
+  const leads = useMemo(() => db.getLeads(), [dbTick]);
+  const numbers = useMemo(() => db.getNumbers(), [dbTick]);
+  const mails = useMemo(() => db.getMails(), [dbTick]);
+
+  const [uaPage, setUaPage] = useState(0);
+  const [leadPage, setLeadPage] = useState(0);
+  const [numPage, setNumPage] = useState(0);
+  const [mailPage, setMailPage] = useState(0);
 
   // Filter States
   const [uaFilter, setUaFilter] = useState<'all' | 'available' | 'used'>('all');
@@ -220,17 +266,38 @@ export const AdminDatabasePage: React.FC = () => {
     showToast(`Bulk imported ${items.length} email addresses!`, 'success');
   };
 
-  const filteredUas = uas
-    .filter(u => (uaDeviceFilter === 'All' ? true : u.device === uaDeviceFilter))
-    .filter(u => (uaFilter === 'available' ? !u.used : uaFilter === 'used' ? u.used : true))
-    .filter(u =>
-      !uaSearch.trim()
-        ? true
-        : u.userAgentString.toLowerCase().includes(uaSearch.toLowerCase()) ||
-          u.country.toLowerCase().includes(uaSearch.toLowerCase()) ||
-          u.browser.toLowerCase().includes(uaSearch.toLowerCase()) ||
-          u.inAppBrowser.toLowerCase().includes(uaSearch.toLowerCase())
-    );
+  const filteredUas = useMemo(
+    () =>
+      uas
+        .filter(u => (uaDeviceFilter === 'All' ? true : u.device === uaDeviceFilter))
+        .filter(u => (uaFilter === 'available' ? !u.used : uaFilter === 'used' ? u.used : true))
+        .filter(u =>
+          !uaSearch.trim()
+            ? true
+            : u.userAgentString.toLowerCase().includes(uaSearch.toLowerCase()) ||
+              u.country.toLowerCase().includes(uaSearch.toLowerCase()) ||
+              u.browser.toLowerCase().includes(uaSearch.toLowerCase()) ||
+              u.inAppBrowser.toLowerCase().includes(uaSearch.toLowerCase())
+        ),
+    [uas, uaDeviceFilter, uaFilter, uaSearch]
+  );
+  const filteredLeads = useMemo(
+    () => leads.filter(l => (leadFilter === 'available' ? !l.used : leadFilter === 'used' ? l.used : true)),
+    [leads, leadFilter]
+  );
+  const filteredNumbers = useMemo(
+    () => numbers.filter(n => (numFilter === 'available' ? !n.used : numFilter === 'used' ? n.used : true)),
+    [numbers, numFilter]
+  );
+  const filteredMails = useMemo(
+    () => mails.filter(m => (mailFilter === 'available' ? !m.used : mailFilter === 'used' ? m.used : true)),
+    [mails, mailFilter]
+  );
+  const pageOf = (page: number, total: number) => Math.min(page, Math.max(0, Math.ceil(total / PAGE_SIZE) - 1));
+  const pagedUas = filteredUas.slice(pageOf(uaPage, filteredUas.length) * PAGE_SIZE, (pageOf(uaPage, filteredUas.length) + 1) * PAGE_SIZE);
+  const pagedLeads = filteredLeads.slice(pageOf(leadPage, filteredLeads.length) * PAGE_SIZE, (pageOf(leadPage, filteredLeads.length) + 1) * PAGE_SIZE);
+  const pagedNumbers = filteredNumbers.slice(pageOf(numPage, filteredNumbers.length) * PAGE_SIZE, (pageOf(numPage, filteredNumbers.length) + 1) * PAGE_SIZE);
+  const pagedMails = filteredMails.slice(pageOf(mailPage, filteredMails.length) * PAGE_SIZE, (pageOf(mailPage, filteredMails.length) + 1) * PAGE_SIZE);
 
   return (
     <div className="space-y-6">
@@ -665,7 +732,8 @@ export const AdminDatabasePage: React.FC = () => {
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-                  {filteredUas.map(item => (
+                  <Pager total={filteredUas.length} page={uaPage} onPage={setUaPage} />
+                  {pagedUas.map(item => (
                     <div
                       key={item.id}
                       className="p-3 rounded-xl border border-slate-800/80 bg-slate-950/60 flex items-start justify-between gap-3 text-xs"
@@ -889,9 +957,8 @@ export const AdminDatabasePage: React.FC = () => {
             </div>
 
             <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-              {leads
-                .filter(l => (leadFilter === 'available' ? !l.used : leadFilter === 'used' ? l.used : true))
-                .map(lead => (
+              <Pager total={filteredLeads.length} page={leadPage} onPage={setLeadPage} />
+              {pagedLeads.map(lead => (
                   <div
                     key={lead.id}
                     className="p-3 rounded-xl border border-slate-800/80 bg-slate-950/60 flex items-start justify-between gap-3 text-xs"
@@ -1048,9 +1115,8 @@ export const AdminDatabasePage: React.FC = () => {
             </div>
 
             <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-              {numbers
-                .filter(n => (numFilter === 'available' ? !n.used : numFilter === 'used' ? n.used : true))
-                .map(num => (
+              <Pager total={filteredNumbers.length} page={numPage} onPage={setNumPage} />
+              {pagedNumbers.map(num => (
                   <div
                     key={num.id}
                     className="p-3 rounded-xl border border-slate-800/80 bg-slate-950/60 flex items-center justify-between gap-3 text-xs"
@@ -1200,9 +1266,8 @@ export const AdminDatabasePage: React.FC = () => {
             </div>
 
             <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-              {mails
-                .filter(m => (mailFilter === 'available' ? !m.used : mailFilter === 'used' ? m.used : true))
-                .map(m => (
+              <Pager total={filteredMails.length} page={mailPage} onPage={setMailPage} />
+              {pagedMails.map(m => (
                   <div
                     key={m.id}
                     className="p-3 rounded-xl border border-slate-800/80 bg-slate-950/60 flex items-center justify-between gap-3 text-xs"
@@ -1238,4 +1303,9 @@ export const AdminDatabasePage: React.FC = () => {
       )}
     </div>
   );
+};
+
+export const AdminDatabasePage: React.FC = () => {
+  const poolsReady = usePoolsReady(true);
+  return poolsReady ? <AdminDatabasePageInner /> : <PoolLoading />;
 };
