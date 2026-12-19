@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useToast } from '../../components/ui/Toast';
 import { useDbSync } from '../../hooks/useDbSync';
@@ -25,21 +25,31 @@ export const AdminOverviewPage: React.FC = () => {
 
   const users = db.getUsers();
   const tools = db.getTools();
-  const uas = db.getUserAgents();
-  const leads = db.getLeads();
-  const numbers = db.getNumbers();
-  const mails = db.getMails();
+  // Only totals are needed here, so no pool rows are downloaded (fast even with huge pools)
+  const [counts, setCounts] = useState<Record<'ua' | 'leads' | 'numbers' | 'mails', { total: number; used: number }>>({
+    ua: { total: 0, used: 0 },
+    leads: { total: 0, used: 0 },
+    numbers: { total: 0, used: 0 },
+    mails: { total: 0, used: 0 },
+  });
+  useEffect(() => {
+    let alive = true;
+    db.fetchPoolCounts()
+      .then(c => {
+        if (alive) setCounts(c);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   const tickets = db.getSupportTickets();
   const paymentRequests = db.getPaymentRequests();
   const pendingPayments = paymentRequests.filter(r => r.status === 'pending').length;
 
   const activeUsers = users.filter(u => u.status === 'active').length;
-  const totalPoolRecords = uas.length + leads.length + numbers.length + mails.length;
-  const usedPoolRecords =
-    uas.filter(u => u.used).length +
-    leads.filter(l => l.used).length +
-    numbers.filter(n => n.used).length +
-    mails.filter(m => m.used).length;
+  const totalPoolRecords = counts.ua.total + counts.leads.total + counts.numbers.total + counts.mails.total;
+  const usedPoolRecords = counts.ua.used + counts.leads.used + counts.numbers.used + counts.mails.used;
   const availablePoolRecords = totalPoolRecords - usedPoolRecords;
   const openTickets = tickets.filter(t => t.status === 'open').length;
 
@@ -171,13 +181,13 @@ export const AdminOverviewPage: React.FC = () => {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
-            { name: 'User Agents Pool', items: uas, badge: 'bg-violet-500/15 text-violet-300', bar: 'bg-violet-500' },
-            { name: 'Leads Database', items: leads, badge: 'bg-emerald-500/15 text-emerald-400', bar: 'bg-emerald-500' },
-            { name: 'Numbers Database', items: numbers, badge: 'bg-cyan-500/15 text-cyan-400', bar: 'bg-cyan-500' },
-            { name: 'Mails Database', items: mails, badge: 'bg-pink-500/15 text-pink-400', bar: 'bg-pink-500' },
+            { name: 'User Agents Pool', c: counts.ua, badge: 'bg-violet-500/15 text-violet-300', bar: 'bg-violet-500' },
+            { name: 'Leads Database', c: counts.leads, badge: 'bg-emerald-500/15 text-emerald-400', bar: 'bg-emerald-500' },
+            { name: 'Numbers Database', c: counts.numbers, badge: 'bg-cyan-500/15 text-cyan-400', bar: 'bg-cyan-500' },
+            { name: 'Mails Database', c: counts.mails, badge: 'bg-pink-500/15 text-pink-400', bar: 'bg-pink-500' },
           ].map(pool => {
-            const total = pool.items.length;
-            const used = pool.items.filter(x => x.used).length;
+            const total = pool.c.total;
+            const used = pool.c.used;
             const avail = total - used;
             return (
               <div key={pool.name} className="p-4 rounded-xl border border-slate-800 bg-slate-950/60 space-y-2.5">

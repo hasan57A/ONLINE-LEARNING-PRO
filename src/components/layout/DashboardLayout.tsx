@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, PLATFORM_LOGO_URL } from '../../context/RouterContext';
+import { UserAvatar } from '../ui/UserAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../ui/Toast';
 import {
@@ -544,9 +545,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
             <div className={`flex items-center justify-between px-2 py-1.5 rounded-xl bg-slate-900/70 border border-slate-800/80 ${isCompactSidebar ? 'lg:flex-col lg:gap-1.5 lg:px-1' : ''}`}>
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-600 to-amber-500 text-white text-xs font-bold flex items-center justify-center shrink-0">
-                  {userInitial}
-                </div>
+                <UserAvatar user={user} className="w-7 h-7 rounded-full bg-gradient-to-tr from-blue-600 to-amber-500 text-white text-xs" />
                 <div className={`min-w-0 ${isCompactSidebar ? 'lg:hidden' : ''}`}>
                   <p className="text-[11px] font-semibold text-slate-100 truncate">{user?.fullName}</p>
                   <p className="text-[10px] text-slate-400 truncate capitalize">{user?.role || 'Member'}</p>
@@ -704,9 +703,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 }}
                 className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-xl border border-slate-800 bg-slate-900 hover:border-violet-500/40 transition-colors cursor-pointer"
               >
-                <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-violet-600 to-cyan-500 text-white text-xs font-bold flex items-center justify-center">
-                  {userInitial}
-                </div>
+                <UserAvatar user={user} className="w-7 h-7 rounded-full bg-gradient-to-tr from-violet-600 to-cyan-500 text-white text-xs" />
                 <span className="hidden sm:inline text-xs font-semibold text-slate-100 max-w-[110px] truncate">
                   {user?.fullName}
                 </span>

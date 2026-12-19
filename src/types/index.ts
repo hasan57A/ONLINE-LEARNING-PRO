@@ -22,6 +22,7 @@ export interface User {
   twoFactorEnabled?: boolean;
   adminNote?: string;
   lastLoginAt?: string;
+  avatarUrl?: string;
   emailVerified?: boolean;
   createdAt: string;
   updatedAt?: string;

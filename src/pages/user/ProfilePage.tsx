@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { useToast } from '../../components/ui/Toast';
 import { useDbSync } from '../../hooks/useDbSync';
 import { db } from '../../services/db';
 import { playUiSound } from '../../services/sound';
+import { resizeToSquareJpeg } from '../../services/imageResize';
+import { UserAvatar } from '../../components/ui/UserAvatar';
 import {
   User as UserIcon,
   Mail,
@@ -25,6 +27,9 @@ import {
   LogOut,
   KeyRound,
   ArrowUpRight,
+  Camera,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
 
 export const ProfilePage: React.FC = () => {
@@ -34,6 +39,44 @@ export const ProfilePage: React.FC = () => {
   const { showToast } = useToast();
 
   const latestUser = user ? db.getUserById(user.id) || user : null;
+
+  // Profile picture
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+
+  const handleAvatarFile = async (file: File | undefined) => {
+    if (!file || !user) return;
+    setAvatarBusy(true);
+    try {
+      const blob = await resizeToSquareJpeg(file, 256);
+      const res = await db.uploadAvatar(user.id, blob);
+      if (res.success) {
+        playUiSound('notification');
+        showToast('Profile photo updated!', 'success');
+        refreshUser();
+      } else {
+        showToast(res.error || 'Could not upload the photo.', 'error');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not upload the photo.', 'error');
+    } finally {
+      setAvatarBusy(false);
+      if (avatarInputRef.current) avatarInputRef.current.value = '';
+    }
+  };
+
+  const handleAvatarRemove = async () => {
+    if (!user) return;
+    setAvatarBusy(true);
+    const res = await db.removeAvatar(user.id);
+    setAvatarBusy(false);
+    if (res.success) {
+      showToast('Profile photo removed.', 'info');
+      refreshUser();
+    } else {
+      showToast(res.error || 'Could not remove the photo.', 'error');
+    }
+  };
   const toolAccess = db.canUseTool(user?.id);
   const remainingCredits = toolAccess.isAdmin
     ? 999999
@@ -234,9 +277,36 @@ export const ProfilePage: React.FC = () => {
           <div className="flex items-center gap-5">
             {/* Conic Gradient Avatar Ring */}
             <div className="relative p-[3px] rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-cyan-400 shadow-lg shadow-violet-600/30 shrink-0">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-[13px] bg-slate-950 flex items-center justify-center text-2xl sm:text-3xl font-black text-slate-100">
-                {latestUser?.fullName?.charAt(0).toUpperCase() || 'U'}
-              </div>
+              <UserAvatar
+                user={latestUser}
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-[13px] bg-slate-950 text-2xl sm:text-3xl font-black text-slate-100"
+              />
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="hidden"
+                onChange={e => void handleAvatarFile(e.target.files?.[0])}
+              />
+              <button
+                type="button"
+                disabled={avatarBusy}
+                onClick={() => avatarInputRef.current?.click()}
+                title="Change profile photo"
+                className="absolute -bottom-1 -left-1 w-7 h-7 rounded-full bg-violet-600 hover:bg-violet-500 border-2 border-slate-950 flex items-center justify-center text-white cursor-pointer disabled:opacity-60"
+              >
+                {avatarBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
+              </button>
+              {latestUser?.avatarUrl && !avatarBusy && (
+                <button
+                  type="button"
+                  onClick={() => void handleAvatarRemove()}
+                  title="Remove profile photo"
+                  className="absolute -top-1 -right-1 w-6 h-6 rounded-full bg-slate-900 hover:bg-rose-600 border-2 border-slate-950 flex items-center justify-center text-slate-300 hover:text-white cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              )}
               <span
                 className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-slate-950 flex items-center justify-center"
                 title="Verified Active Account"
